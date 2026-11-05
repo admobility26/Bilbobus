@@ -36,7 +36,7 @@ export async function exportBilbobusMp4({hazards=[],videoUrl,route,points,demoMo
   if(audioTrack){audioSource=new AudioSampleSource({codec:'aac',quality:new Quality({bitrate:128000}),transform:{sampleRate:48000,numberOfChannels:2}});output.addAudioTrack(audioSource);audioIterator=new AudioSampleSink(audioTrack).samples(0,duration);audioNext=await audioIterator.next();}
   await output.start();
   const count=Math.ceil(duration*20);const timestamps=(function*(){for(let i=0;i<count;i++)yield i/20;})();videoIterator=new CanvasSink(videoTrack,{width:640,poolSize:2}).canvasesAtTimestamps(timestamps);
-  const clock=timeline(points),matched=matchHazards(points,hazards);let index=0;
+  const clock=timeline(points),matched=matchHazards(points,hazards,route.id);let index=0;
   const text=(value,x,y,size,color='#24353b',bold=false)=>{ctx.fillStyle=color;ctx.font=`${bold?'bold ':''}${size}px Arial`;ctx.fillText(value,x,y);};
   for await(const decoded of videoIterator){
    abort(signal);if(!decoded)throw Error('Falta un fotograma del vídeo.');const t=index/20,dt=Math.min(.05,duration-t),fraction=Math.max(0,Math.min(1,!demoMode&&clock.timed?routeFraction(t,offset,clock.duration):t/duration));const pos=pointAt(points,fraction,clock),loc=exportMap.project(pos.point.coordinates);

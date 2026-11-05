@@ -13,5 +13,25 @@ test('validates persisted direction, coordinates and text',()=>{assert.equal(val
 test('admin catalogue survives reload, supports edits and deletion',async()=>{
  const {DatabaseSync}=await import('node:sqlite');const db=new DatabaseSync(':memory:');const env={DB:{prepare(sql){return {run:()=>db.prepare(sql).run(),all:()=>({results:db.prepare(sql).all()}),bind(...args){return {run:()=>db.prepare(sql).run(...args)};}}}}};
  const call=(method,path,body)=>hazards(new Request('http://localhost'+path,{method,...(body?{body:JSON.stringify(body)}:{})}),env,{role:'admin'},path);
- try{const created=await (await call('POST','/api/admin/hazards',h)).json();const id=created.hazard.id;assert.ok(id);assert.equal((await (await call('GET','/api/admin/hazards')).json()).hazards.length,1);await call('PATCH','/api/admin/hazards/'+id,{...h,title:'Actualizado'});assert.equal((await (await call('GET','/api/admin/hazards')).json()).hazards[0].title,'Actualizado');await call('DELETE','/api/admin/hazards/'+id);assert.equal((await (await call('GET','/api/admin/hazards')).json()).hazards.length,0);}finally{db.close();}
+ try{const created=await (await call('POST','/api/admin/hazards',h)).json();const id=created.hazard.id;assert.ok(id);assert.equal((await (await call('GET','/api/admin/hazards')).json()).hazards.length,1);await call('PATCH','/api/admin/hazards/'+id,{...h,title:'Actualizado',assignments:Object.fromEntries(Array.from({length:110},(_,i)=>['route-'+String(i).padStart(36,'0'),i%2?'include':'exclude']))});assert.equal((await (await call('GET','/api/admin/hazards')).json()).hazards[0].title,'Actualizado');assert.equal(Object.keys((await (await call('GET','/api/admin/hazards')).json()).hazards[0].assignments).length,110);await call('DELETE','/api/admin/hazards/'+id);assert.equal((await (await call('GET','/api/admin/hazards')).json()).hazards.length,0);}finally{db.close();}
+});
+test('route exclusion affects only that direction and auto restores matching',()=>{
+ const excluded={...h,assignments:{'10-ida':'exclude'}};
+ assert.equal(matchHazards(points,[excluded],'10-ida').matches.length,0);
+ assert.equal(matchHazards(points,[excluded],'10-vuelta').matches.length,1);
+ assert.equal(matchHazards(points,[{...excluded,assignments:{}}],'10-ida').matches.length,1);
+});
+test('manual assignment overrides direction and radius at nearest GPX passage',()=>{
+ const distant={...h,coordinates:[0,.002],bearing:270,assignments:{'10-ida':'include','03-ida':'include','10-vuelta':'exclude'}};
+ for(const id of ['10-ida','03-ida']){const m=matchHazards(points,[distant],id);assert.equal(m.matches.length,1);assert.equal(m.matches[0].manual,true);assert.ok(m.matches[0].separation>200);assert.equal(activeHazard(m,points,{index:20,point:points[20]}).id,h.id);assert.equal(activeHazard(m,points,{index:0,point:points[0]}),null);}
+ for(const id of ['10-vuelta','other'])assert.equal(matchHazards(points,[distant],id).matches.length,0);
+ assert.equal(matchHazards(points,[{...distant,active:false}],'10-ida').matches.length,0);
+});
+test('manual assignment does not bridge disconnected GPX segments',()=>{
+ assert.equal(matchHazards([{coordinates:[-.01,0],segment:0},{coordinates:[.01,0],segment:1}],[{...h,assignments:{route:'include'}}],'route').matches.length,0);
+});
+test('validates batch assignments and accepts legacy points without assignments',()=>{
+ assert.deepEqual(validateHazard(h).assignments,{});
+ const assignments=Object.fromEntries(Array.from({length:110},(_,i)=>['route-'+i,i%2?'exclude':'include']));assert.deepEqual(validateHazard({...h,assignments}).assignments,assignments);
+ for(const assignments of [[],{route:'bogus'},{'bad/key':'include'},Object.fromEntries(Array.from({length:1001},(_,i)=>['r'+i,'include']))])assert.throws(()=>validateHazard({...h,assignments}));
 });
