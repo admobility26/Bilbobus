@@ -1,3 +1,4 @@
+import {hazards} from './hazards.js';
 import {attachments} from './attachments.js';
 import {validateRoute,routesSchema} from './routes.js';
 import {digest,passwordHash,verifyPassword} from './password.js';
@@ -45,6 +46,7 @@ async function handle(request,env){
   await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(await digest(token),user.id,end).run();return json({user:publicUser(user),mode:'authenticated'},200,{'Set-Cookie':setCookie(url,token,Math.floor((end-now)/1000))});
  }
  const user=await session(request,env,url);if(!user)fail('Inicia sesión con una cuenta vigente.',401);
+ const hazardResponse=await hazards(request,env,user,path);if(hazardResponse)return hazardResponse;
  const fileResponse=await attachments(request,env,user,path,url);if(fileResponse)return fileResponse;
  if(path==='/api/session'&&request.method==='GET')return json({user:publicUser(user),mode:'authenticated'});
  if(path==='/api/logout'&&request.method==='POST'){await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(user.sessionHash).run();return json({ok:true},200,{'Set-Cookie':setCookie(url,'',0)});}

@@ -33,3 +33,11 @@ Los nombres de usuario admiten espacios (3–64 caracteres); las contraseñas nu
 ## Biblioteca de usuarios: vídeo final y PDF
 
 Los lectores tienen la misma navegación por líneas y recorridos, con botones de cabecera funcionales. Cada recorrido ofrece Vídeo PIP y Consultar PDF de forma independiente: puede consultarse un PDF antes de disponer del MP4. El PDF se representa con un visor de páginas sin herramientas de edición o descarga de la aplicación. La API permite lectura de PDF y exportaciones a usuarios vigentes, pero rechaza la descarga explícita, los GPX y los vídeos originales. Como cualquier contenido mostrado en una web, no se garantiza impedir capturas o copias mediante herramientas externas.
+
+### Base privada de puntos conflictivos
+
+Entra como administrador y abre «Puntos conflictivos». Sitúa el recorrido con la barra del mapa y usa «Usar posición actual del recorrido». Escribe el título y la indicación, comprueba las coordenadas, entrada y salida y guarda. También puedes introducir coordenadas manualmente. Los datos se guardan en SQLite local (D1 en Cloudflare) y viajan en el paquete con datos.
+
+Cada GPX abierto se cruza automáticamente con la base activa. El radio de asignación es de 20 m por defecto; entrada y salida se comparan con una tolerancia de 45°. Los ángulos son geográficos: norte 0°, este 90°, sur 180°, oeste 270°. Deja salida vacía si solo importa la aproximación, o ambos sentidos vacíos si afecta a todas las direcciones. Se distinguen sentidos físicos, no etiquetas «ida/vuelta» que pueden variar entre líneas. Revisa las coincidencias con «revisar paso», especialmente con GPS impreciso o calles paralelas. No se infiere por sí solo el riesgo de un giro: lo define el administrador.
+
+Como Elorrieta, aparece la tarjeta del punto más próximo a menos de 85 m durante el recorrido. La misma selección se dibuja en el MP4 con la marca Bilbobus. El usuario no tiene acceso al catálogo: ve la tarjeta integrada en el vídeo final cuando pasa por el punto. Tras editar avisos, exporta y publica de nuevo los MP4 afectados; los anteriores no se modifican. La consulta y modificación de toda la base están reservadas al administrador en el servidor.

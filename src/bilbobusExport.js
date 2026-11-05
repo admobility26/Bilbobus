@@ -1,3 +1,4 @@
+import {matchHazards,activeHazard,drawHazard} from './hazards.js';
 import {routeFraction,exportLimit} from './videoSync.js';
 import {Map,LngLatBounds} from 'maplibre-gl';
 import {Input,UrlSource,ALL_FORMATS,CanvasSink,AudioSampleSink,AudioSampleSource,Output,Mp4OutputFormat,BufferTarget,StreamTarget,CanvasSource,Quality,canEncodeVideo,canEncodeAudio} from 'mediabunny';
@@ -6,7 +7,7 @@ const abort=signal=>{if(signal?.aborted)throw new DOMException('Exportación can
 const line=coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}});
 const image=url=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('No se pudo cargar la carátula.'));img.src=url;});
 const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-export async function exportBilbobusMp4({videoUrl,route,points,demoMode,offset=0,headerUrl,signal,onProgress,fileHandle}){
+export async function exportBilbobusMp4({hazards=[],videoUrl,route,points,demoMode,offset=0,headerUrl,signal,onProgress,fileHandle}){
  if(!videoUrl)throw Error('Carga un vídeo o vuelve a la simulación para exportar el recorrido.');
  if(!await canEncodeVideo('avc',{width:1280,height:720,frameRate:20}))throw Error('Este navegador no permite crear MP4 H.264. Abre la muestra en Chrome o Edge actualizado.');
  abort(signal);
@@ -35,7 +36,7 @@ export async function exportBilbobusMp4({videoUrl,route,points,demoMode,offset=0
   if(audioTrack){audioSource=new AudioSampleSource({codec:'aac',quality:new Quality({bitrate:128000}),transform:{sampleRate:48000,numberOfChannels:2}});output.addAudioTrack(audioSource);audioIterator=new AudioSampleSink(audioTrack).samples(0,duration);audioNext=await audioIterator.next();}
   await output.start();
   const count=Math.ceil(duration*20);const timestamps=(function*(){for(let i=0;i<count;i++)yield i/20;})();videoIterator=new CanvasSink(videoTrack,{width:640,poolSize:2}).canvasesAtTimestamps(timestamps);
-  const clock=timeline(points);let index=0;
+  const clock=timeline(points),matched=matchHazards(points,hazards);let index=0;
   const text=(value,x,y,size,color='#24353b',bold=false)=>{ctx.fillStyle=color;ctx.font=`${bold?'bold ':''}${size}px Arial`;ctx.fillText(value,x,y);};
   for await(const decoded of videoIterator){
    abort(signal);if(!decoded)throw Error('Falta un fotograma del vídeo.');const t=index/20,dt=Math.min(.05,duration-t),fraction=Math.max(0,Math.min(1,!demoMode&&clock.timed?routeFraction(t,offset,clock.duration):t/duration));const pos=pointAt(points,fraction,clock),loc=exportMap.project(pos.point.coordinates);
@@ -53,6 +54,7 @@ export async function exportBilbobusMp4({videoUrl,route,points,demoMode,offset=0
    text(`Código ${route.stops[active].code}`,896,615,13,'#6d7b80');text(`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')} / ${Math.floor(duration/60)}:${String(Math.floor(duration%60)).padStart(2,'0')}`,896,647,17,'#24353b',true);ctx.fillStyle='#d9dedb';ctx.fillRect(896,660,360,5);ctx.fillStyle='#e73529';ctx.fillRect(896,660,360*t/duration,5);
    ctx.fillStyle='#ffffffe8';ctx.fillRect(28,683,432,20);text('© OpenStreetMap contributors · Datos: Ayuntamiento de Bilbao',34,697,11);text('Bilbobus · Aula de rutas / AD Mobility',896,697,12,'#6d7b80');
    if(audioSource){while(audioNext&&!audioNext.done&&audioNext.value.timestamp<t+dt){const sample=audioNext.value;try{await audioSource.add(sample);}finally{sample.close();}audioNext=await audioIterator.next();}}
+   drawHazard(ctx,activeHazard(matched,points,pos));
    await source.add(t,dt);index++;if(index%10===0){onProgress({percent:Math.round(index/count*99),label:'Creando MP4 con mapa y vídeo…'});await new Promise(r=>setTimeout(r,0));}
   }
   if(audioSource){while(audioNext&&!audioNext.done){abort(signal);const sample=audioNext.value;try{await audioSource.add(sample);}finally{sample.close();}audioNext=await audioIterator.next();}audioSource.close();}
