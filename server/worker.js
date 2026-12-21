@@ -1,8 +1,21 @@
 import {hazards} from './hazards.js';
 import {attachments} from './attachments.js';
 import {validateRoute,routesSchema} from './routes.js';
-import {digest,passwordHash,verifyPassword} from './password.js';
+import {digest,passwordHash,passwordNeedsRehash,verifyPassword} from './password.js';
 const DAY=86400000,COOKIE='__Host-bilbobus';
+const CSP=["default-src 'self'","base-uri 'self'","object-src 'none'","frame-ancestors 'none'","form-action 'self'","script-src 'self'","style-src 'self' 'unsafe-inline' https://fonts.googleapis.com","font-src 'self' data: https://fonts.gstatic.com","img-src 'self' data: blob: https:","media-src 'self' blob:","connect-src 'self' https:","worker-src 'self' blob:","frame-src 'self' blob:","manifest-src 'self'"].join('; ');
+export function hardenResponse(response,url){
+ const headers=new Headers(response.headers);
+ headers.set('Content-Security-Policy',CSP);
+ headers.set('X-Frame-Options','DENY');
+ headers.set('X-Content-Type-Options','nosniff');
+ headers.set('Referrer-Policy','no-referrer');
+ headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+ headers.set('Cross-Origin-Opener-Policy','same-origin');
+ headers.set('X-Robots-Tag','noindex, nofollow');
+ if(url.protocol==='https:')headers.set('Strict-Transport-Security','max-age=31536000');
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
 const json=(value,status=200,headers={})=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store',...headers}});
 const publicUser=u=>({id:u.id,username:u.username,role:u.role,expiresAt:u.expires_at,active:!!u.active});
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
@@ -41,6 +54,7 @@ async function handle(request,env){
   // Execute a password derivation even when the username does not exist.
   const valid=user?await verifyPassword(String(b.password||''),user.password_hash):(await passwordHash(String(b.password||'')),false);
   if(!valid||!user.active||(user.role!=='admin'&&(!user.expires_at||user.expires_at<=now)))fail('Usuario, contraseña o periodo de acceso no válidos.',401);
+  if(passwordNeedsRehash(user.password_hash))await env.DB.prepare('UPDATE users SET password_hash=? WHERE id=?').bind(await passwordHash(b.password),user.id).run();
   await env.DB.prepare('DELETE FROM login_limits WHERE key=?').bind(limitKey).run();
   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join(''),end=Math.min(now+DAY,user.role==='admin'?now+DAY:user.expires_at);
   await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(await digest(token),user.id,end).run();return json({user:publicUser(user),mode:'authenticated'},200,{'Set-Cookie':setCookie(url,token,Math.floor((end-now)/1000))});
@@ -108,4 +122,4 @@ async function handle(request,env){
  }
  return json({error:'Operación no disponible.'},404);
 }
-export default {async fetch(request,env){try{return await handle(request,env);}catch(e){if(!e.status)console.error('Request failed',e.name);return json({error:e.status?e.message:'No se pudo completar la operación.'},e.status||500);}}};
+export default {async fetch(request,env){const url=new URL(request.url);try{return hardenResponse(await handle(request,env),url);}catch(e){if(!e.status)console.error('Request failed',e.name);return hardenResponse(json({error:e.status?e.message:'No se pudo completar la operación.'},e.status||500),url);}}};
