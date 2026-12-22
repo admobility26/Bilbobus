@@ -46,6 +46,22 @@ La biblioteca permite importar PDF con texto, revisar las paradas de las 56 lín
 
 R2 y la subida persistente de vídeos siguen pendientes. No hay binding R2 activo; la carga de vídeo actual es local a la sesión. Las indicaciones anteriores de recursos pendientes se mantienen únicamente para esa biblioteca multimedia, no para usuarios y recorridos PDF ya activados.
 
+## Recuperación de la cuenta administradora
+
+La pantalla de acceso ofrece «He olvidado la contraseña». El enlace enviado caduca a los 20 minutos, solo funciona una vez y en D1 se conserva únicamente su hash. Después del cambio se cierran todas las sesiones de la cuenta. Las solicitudes devuelven el mismo mensaje aunque el correo no coincida para no revelar cuentas.
+
+El envío utiliza Resend mediante la API HTTPS. Verifica primero un dominio o subdominio de envío y configura estos secretos en el Worker `bilbobus`:
+
+```sh
+npx wrangler secret put RESEND_API_KEY
+npx wrangler secret put ADMIN_RECOVERY_EMAIL
+npx wrangler secret put RESET_FROM_EMAIL
+```
+
+`ADMIN_RECOVERY_EMAIL` es el destinatario autorizado. `RESET_FROM_EMAIL` debe ser un remitente admitido por el dominio verificado, por ejemplo `Bilbobus <acceso@avisos.admobility26.com>`. No guardar estos valores en Git ni en `wrangler.jsonc`.
+
+La tabla `password_events` registra a partir de esta versión el tipo y la fecha de cada actualización (`self_change`, `email_reset`, `login_rehash` o `administrator_reset`), nunca la contraseña ni el token. Los cambios anteriores no pueden atribuirse retrospectivamente porque no existía este registro.
+
 ## Fichas por línea y archivos (30/10/2026)
 
 Todas las líneas pueden seleccionarse en la biblioteca. Cada una agrupa sus recorridos por sentido. Desde su ficha se importa el PDF para detectar paradas; cada recorrido dispone de adjuntos PDF, GPX y MP4. Los archivos se transmiten mediante endpoints autenticados y solo el administrador puede subirlos o descargarlos. Al abrir un recorrido se carga el último GPX y vídeo guardados, o la versión seleccionada. Límite actual: 90 MB por archivo. Los MP4 deben prepararse con el logo ya grabado; la interfaz requiere confirmarlo y no afirma detectar o añadir la marca automáticamente.
