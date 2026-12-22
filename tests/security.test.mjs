@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PASSWORD_ITERATIONS,passwordHash,passwordNeedsRehash,verifyPassword} from '../server/password.js';
 import {hardenResponse} from '../server/worker.js';
+import {PASSWORD_RESET_TTL,newResetToken,resetLink,resetTokenHash,sendPasswordResetEmail} from '../server/passwordReset.js';
 
 test('new passwords use the current work factor and legacy hashes remain valid',async()=>{
  const legacy=await passwordHash('correct horse battery staple','00112233445566778899aabbccddeeff',100000);
@@ -20,4 +21,21 @@ test('responses receive browser security headers',async()=>{
  assert.equal(response.headers.get('Referrer-Policy'),'no-referrer');
  assert.match(response.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
  assert.equal(response.headers.get('Strict-Transport-Security'),'max-age=31536000');
+});
+
+test('password reset tokens are random, hashed and expire quickly',async()=>{
+ const first=newResetToken(),second=newResetToken();
+ assert.match(first,/^[a-f0-9]{64}$/);assert.notEqual(first,second);
+ const hash=await resetTokenHash(first);assert.notEqual(hash,first);assert.equal(hash,await resetTokenHash(first));
+ assert.equal(PASSWORD_RESET_TTL,20*60*1000);
+ assert.equal(resetLink('https://bilbobus.example',first),`https://bilbobus.example/?reset=${first}`);
+});
+
+test('recovery email uses provider secrets without exposing the API key',async()=>{
+ const previous=globalThis.fetch;let request;
+ globalThis.fetch=async(url,options)=>{request={url,options};return new Response(JSON.stringify({id:'mail-1'}),{status:200,headers:{'Content-Type':'application/json'}});};
+ try{await sendPasswordResetEmail({RESEND_API_KEY:'secret-key',RESET_FROM_EMAIL:'Bilbobus <acceso@example.com>'},'owner@example.com','https://bilbobus.example/?reset=token');}finally{globalThis.fetch=previous;}
+ assert.equal(request.url,'https://api.resend.com/emails');
+ assert.equal(request.options.headers.Authorization,'Bearer secret-key');
+ const payload=JSON.parse(request.options.body);assert.deepEqual(payload.to,['owner@example.com']);assert.match(payload.text,/20 minutos/);assert.doesNotMatch(request.options.body,/secret-key/);
 });
