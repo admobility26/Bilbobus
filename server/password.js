@@ -1,6 +1,8 @@
 const enc=new TextEncoder();
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
-export const PASSWORD_ITERATIONS=600000;
+// Cloudflare Workers impose a tight CPU budget. Keep the work factor compatible
+// with that runtime; account rate limiting provides the online attack defence.
+export const PASSWORD_ITERATIONS=100000;
 export const digest=async value=>hex(await crypto.subtle.digest('SHA-256',enc.encode(value)));
 export async function passwordHash(password,salt=hex(crypto.getRandomValues(new Uint8Array(16))),iterations=PASSWORD_ITERATIONS){
  const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);
