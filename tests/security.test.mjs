@@ -4,10 +4,13 @@ import {PASSWORD_ITERATIONS,passwordHash,passwordNeedsRehash,verifyPassword} fro
 import {hardenResponse} from '../server/worker.js';
 import {PASSWORD_RESET_TTL,newResetToken,resetLink,resetTokenHash,sendPasswordResetEmail} from '../server/passwordReset.js';
 
-test('new passwords use the current work factor and legacy hashes remain valid',async()=>{
+test('new passwords use the Worker-safe work factor and existing hashes remain valid',async()=>{
  const legacy=await passwordHash('correct horse battery staple','00112233445566778899aabbccddeeff',100000);
  assert.equal(await verifyPassword('correct horse battery staple',legacy),true);
- assert.equal(passwordNeedsRehash(legacy),true);
+ assert.equal(passwordNeedsRehash(legacy),false);
+ const stronger=await passwordHash('correct horse battery staple','ffeeddccbbaa99887766554433221100',600000);
+ assert.equal(await verifyPassword('correct horse battery staple',stronger),true);
+ assert.equal(passwordNeedsRehash(stronger),false);
  const current=await passwordHash('correct horse battery staple');
  assert.equal(Number(current.split(':')[1]),PASSWORD_ITERATIONS);
  assert.equal(passwordNeedsRehash(current),false);
@@ -29,6 +32,10 @@ test('password reset tokens are random, hashed and expire quickly',async()=>{
  const hash=await resetTokenHash(first);assert.notEqual(hash,first);assert.equal(hash,await resetTokenHash(first));
  assert.equal(PASSWORD_RESET_TTL,20*60*1000);
  assert.equal(resetLink('https://bilbobus.example',first),`https://bilbobus.example/?reset=${first}`);
+});
+
+test('password work factor stays within the Worker CPU budget',()=>{
+ assert.equal(PASSWORD_ITERATIONS,100000);
 });
 
 test('recovery email uses provider secrets without exposing the API key',async()=>{
